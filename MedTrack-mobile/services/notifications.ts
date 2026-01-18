@@ -1,0 +1,130 @@
+import * as Notifications from 'expo-notifications';
+import * as Device from 'expo-device';
+
+// Configure notification handler
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: true,
+  }),
+});
+
+class NotificationService {
+  async requestPermissions(): Promise<boolean> {
+    if (!Device.isDevice) {
+      console.warn('Must use physical device for Push Notifications');
+      return false;
+    }
+
+    const { status: existingStatus } = await Notifications.getPermissionsAsync();
+    let finalStatus = existingStatus;
+
+    if (existingStatus !== 'granted') {
+      const { status } = await Notifications.requestPermissionsAsync();
+      finalStatus = status;
+    }
+
+    if (finalStatus !== 'granted') {
+      console.warn('Failed to get push token for push notification!');
+      return false;
+    }
+
+    return true;
+  }
+
+  async scheduleNotification(
+    identifier: string,
+    title: string,
+    body: string,
+    date: Date,
+    data?: Record<string, any>
+  ): Promise<string> {
+    const notificationId = await Notifications.scheduleNotificationAsync({
+      content: {
+        title,
+        body,
+        sound: true,
+        priority: Notifications.AndroidNotificationPriority.HIGH,
+        data: data || {},
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: date,
+      },
+      identifier,
+    });
+
+    return notificationId;
+  }
+
+  async cancelNotification(identifier: string): Promise<void> {
+    await Notifications.cancelScheduledNotificationAsync(identifier);
+  }
+
+  async cancelAllNotifications(): Promise<void> {
+    await Notifications.cancelAllScheduledNotificationsAsync();
+  }
+
+  async getAllScheduledNotifications(): Promise<Notifications.NotificationRequest[]> {
+    return await Notifications.getAllScheduledNotificationsAsync();
+  }
+
+  // Schedule notifications for a medicine
+  async scheduleMedicineNotifications(
+    medicineId: string,
+    medicineName: string,
+    dosage: string,
+    times: string[],
+    startDate: Date,
+    endDate: Date
+  ): Promise<string[]> {
+    const notificationIds: string[] = [];
+
+    // Generate dates between start and end
+    const dates: Date[] = [];
+    const currentDate = new Date(startDate);
+    while (currentDate <= endDate) {
+      for (const time of times) {
+        const [hours, minutes] = time.split(':').map(Number);
+        const notificationDate = new Date(currentDate);
+        notificationDate.setHours(hours, minutes, 0, 0);
+
+        // Only schedule future notifications
+        if (notificationDate > new Date()) {
+          dates.push(notificationDate);
+        }
+      }
+      currentDate.setDate(currentDate.getDate() + 1);
+    }
+
+    // Schedule all notifications
+    for (const date of dates) {
+      const identifier = `${medicineId}_${date.getTime()}`;
+      const notificationId = await this.scheduleNotification(
+        identifier,
+        'Medication Reminder',
+        `Time to take ${medicineName} (${dosage})`,
+        date,
+        { medicineId }
+      );
+      notificationIds.push(notificationId);
+    }
+
+    return notificationIds;
+  }
+
+  // Cancel all notifications for a medicine
+  async cancelMedicineNotifications(medicineId: string): Promise<void> {
+    const allNotifications = await this.getAllScheduledNotifications();
+    const medicineNotifications = allNotifications.filter((notification) =>
+      notification.identifier.startsWith(`${medicineId}_`)
+    );
+
+    for (const notification of medicineNotifications) {
+      await this.cancelNotification(notification.identifier);
+    }
+  }
+}
+
+export default new NotificationService();

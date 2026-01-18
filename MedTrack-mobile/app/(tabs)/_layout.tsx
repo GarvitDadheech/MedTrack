@@ -1,35 +1,77 @@
 import { Tabs } from 'expo-router';
-import React from 'react';
-
-import { HapticTab } from '@/components/haptic-tab';
-import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Colors } from '@/constants/theme';
-import { useColorScheme } from '@/hooks/use-color-scheme';
+import { Platform, Text } from 'react-native';
+import { Colors, Typography } from '@/constants/theme';
 
 export default function TabLayout() {
-  const colorScheme = useColorScheme();
-
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: Colors[colorScheme ?? 'light'].tint,
         headerShown: false,
-        tabBarButton: HapticTab,
-      }}>
+        tabBarActiveTintColor: Colors.primary,
+        tabBarInactiveTintColor: Colors.textLight,
+        tabBarStyle: {
+          backgroundColor: Colors.white,
+          borderTopWidth: 1,
+          borderTopColor: Colors.border,
+          height: Platform.OS === 'ios' ? 88 : 64,
+          paddingBottom: Platform.OS === 'ios' ? 24 : 8,
+          paddingTop: 8,
+        },
+        tabBarLabelStyle: {
+          fontFamily: Typography.fontFamily.medium,
+          fontSize: Typography.fontSize.xs,
+        },
+      }}
+    >
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Home',
-          tabBarIcon: ({ color }) => <IconSymbol size={28} name="house.fill" color={color} />,
+          title: 'Medicines',
+          tabBarIcon: ({ color, size }) => (
+            <TabBarIcon name="pill" color={color} size={size} />
+          ),
         }}
       />
       <Tabs.Screen
-        name="explore"
+        name="history"
         options={{
-          title: 'Explore',
-          tabBarIcon: ({ color }) => <IconSymbol size={28} name="paperplane.fill" color={color} />,
+          title: 'History',
+          tabBarIcon: ({ color, size }) => (
+            <TabBarIcon name="calendar" color={color} size={size} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="missed"
+        options={{
+          title: 'Missed',
+          tabBarIcon: ({ color, size }) => (
+            <TabBarIcon name="warning" color={color} size={size} />
+          ),
         }}
       />
     </Tabs>
+  );
+}
+
+function TabBarIcon({
+  name,
+  color,
+  size,
+}: {
+  name: 'pill' | 'calendar' | 'warning';
+  color: string;
+  size: number;
+}) {
+  const iconMap = {
+    pill: '💊',
+    calendar: '📅',
+    warning: '⚠️',
+  };
+
+  return (
+    <Text style={{ fontSize: size }}>
+      {iconMap[name]}
+    </Text>
   );
 }
