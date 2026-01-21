@@ -31,7 +31,19 @@ export class DoseController {
         return;
       }
 
+      logger.info('Logging dose', {
+        userId: req.user.userId,
+        medicineId: medicine_id,
+      });
+
       const doseLog = await this.doseService.logDose(req.user.userId, medicine_id);
+
+      logger.info('Dose logged successfully', {
+        doseLogId: doseLog.id,
+        medicineId: medicine_id,
+        userId: req.user.userId,
+        scheduledTime: doseLog.scheduled_time,
+      });
 
       res.status(HTTP_STATUS.CREATED).json({
         success: true,
@@ -58,10 +70,20 @@ export class DoseController {
 
       const { date, medicine_id, status } = req.query;
 
+      logger.info('Fetching dose history', {
+        userId: req.user.userId,
+        filters: { date, medicine_id, status },
+      });
+
       const doseHistory = await this.doseService.getDoseHistory(req.user.userId, {
         date: date as string,
         medicineId: medicine_id as string,
         status: status as 'taken' | 'missed' | 'pending',
+      });
+
+      logger.info('Dose history fetched successfully', {
+        userId: req.user.userId,
+        count: doseHistory.length,
       });
 
       res.status(HTTP_STATUS.OK).json({

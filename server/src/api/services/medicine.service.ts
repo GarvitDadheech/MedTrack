@@ -68,6 +68,15 @@ export class MedicineService {
       // Generate scheduled dose logs for the medicine
       await this.generateDoseLogs(userId, medicine.id, medicine);
 
+      logger.info('Medicine creation completed', {
+        medicineId: medicine.id,
+        name: medicine.name,
+        userId,
+        frequency: medicine.frequency,
+        startDate: medicine.start_date,
+        durationDays: medicine.duration_days,
+      });
+
       return medicine;
     } catch (error) {
       logger.error('Error creating medicine', error);
@@ -270,11 +279,70 @@ export class MedicineService {
           ? [...DEFAULT_NOTIFICATION_TIMES.ONCE_DAILY]
           : [...DEFAULT_NOTIFICATION_TIMES.TWICE_DAILY];
 
-      const startDate = new Date(medicine.start_date);
-      const endDate = new Date(medicine.end_date);
+      // Parse dates properly - start_date and end_date can be Date objects or strings (YYYY-MM-DD)
+      // Create dates in local timezone (IST) to match frontend
+      let startDateStr: string;
+      let endDateStr: string;
+      
+      // Handle both Date objects and strings from database
+      if (medicine.start_date instanceof Date) {
+        const year = medicine.start_date.getFullYear();
+        const month = String(medicine.start_date.getMonth() + 1).padStart(2, '0');
+        const day = String(medicine.start_date.getDate()).padStart(2, '0');
+        startDateStr = `${year}-${month}-${day}`;
+      } else {
+        const startDateValue = String(medicine.start_date);
+        startDateStr = startDateValue.split('T')[0];
+      }
+      
+      if (medicine.end_date instanceof Date) {
+        const year = medicine.end_date.getFullYear();
+        const month = String(medicine.end_date.getMonth() + 1).padStart(2, '0');
+        const day = String(medicine.end_date.getDate()).padStart(2, '0');
+        endDateStr = `${year}-${month}-${day}`;
+      } else {
+        const endDateValue = String(medicine.end_date);
+        endDateStr = endDateValue.split('T')[0];
+      }
+      
+      const startDateParts = startDateStr.split('-');
+      const endDateParts = endDateStr.split('-');
+      
+      const startDate = new Date(
+        parseInt(startDateParts[0]),
+        parseInt(startDateParts[1]) - 1, // month is 0-indexed
+        parseInt(startDateParts[2])
+      );
+      startDate.setHours(0, 0, 0, 0);
+      
+      const endDate = new Date(
+        parseInt(endDateParts[0]),
+        parseInt(endDateParts[1]) - 1, // month is 0-indexed
+        parseInt(endDateParts[2])
+      );
+      endDate.setHours(23, 59, 59, 999);
+      
+      // Validate dates
+      if (isNaN(startDate.getTime())) {
+        throw new Error(`Invalid start_date: ${medicine.start_date}`);
+      }
+      if (isNaN(endDate.getTime())) {
+        throw new Error(`Invalid end_date: ${medicine.end_date}`);
+      }
+      
       const logs: Array<{ scheduled_time: Date }> = [];
-
       const now = new Date();
+      const today = new Date(now);
+      today.setHours(0, 0, 0, 0);
+      const twoHoursAgo = now.getTime() - (2 * 60 * 60 * 1000); // 2 hours in milliseconds
+      
+      logger.debug(`Generating dose logs for medicine ${medicineId}`, {
+        startDate: startDate.toISOString(),
+        endDate: endDate.toISOString(),
+        times,
+        now: now.toISOString(),
+        twoHoursAgo: new Date(twoHoursAgo).toISOString(),
+      });
       
       for (let date = new Date(startDate); date <= endDate; date.setDate(date.getDate() + 1)) {
         for (const time of times) {
@@ -282,10 +350,26 @@ export class MedicineService {
           const scheduledTime = new Date(date);
           scheduledTime.setHours(hours, minutes, 0, 0);
 
-          // Only create logs for future times
-          // If date is today, allow future times; if date is future, allow all times
-          if (scheduledTime > now) {
-            logs.push({ scheduled_time: scheduledTime });
+          // Create logs for:
+          // 1. Times scheduled for today (even if up to 2 hours in the past) - allows marking doses added after scheduled time
+          // 2. Times scheduled for future dates
+          const scheduledDate = new Date(scheduledTime);
+          scheduledDate.setHours(0, 0, 0, 0);
+          const isToday = scheduledDate.getTime() === today.getTime();
+          
+          if (isToday) {
+            // For today: allow times up to 2 hours in the past
+            if (scheduledTime.getTime() >= twoHoursAgo) {
+              logs.push({ scheduled_time: scheduledTime });
+              logger.debug(`Added dose log for today: ${scheduledTime.toISOString()}`);
+            } else {
+              logger.debug(`Skipped dose log (too far in past): ${scheduledTime.toISOString()}, twoHoursAgo: ${new Date(twoHoursAgo).toISOString()}`);
+            }
+          } else {
+            // For future dates: only create if scheduled time is in the future
+            if (scheduledTime.getTime() > now.getTime()) {
+              logs.push({ scheduled_time: scheduledTime });
+            }
           }
         }
       }
@@ -306,9 +390,24 @@ export class MedicineService {
            VALUES ${placeholders.join(', ')}`,
           values
         );
+        
+        logger.info('Dose logs generated', {
+          medicineId,
+          logCount: logs.length,
+          firstLogTime: logs[0]?.scheduled_time.toISOString(),
+          lastLogTime: logs[logs.length - 1]?.scheduled_time.toISOString(),
+        });
+      } else {
+        logger.warn(`No dose logs generated for medicine ${medicineId}`, {
+          medicineId,
+          startDate: startDate.toISOString(),
+          endDate: endDate.toISOString(),
+          times,
+          now: now.toISOString(),
+        });
       }
     } catch (error) {
-      logger.error('Error generating dose logs', error);
+      logger.error('Error generating dose logs', { medicineId, error });
       throw error;
     }
   }

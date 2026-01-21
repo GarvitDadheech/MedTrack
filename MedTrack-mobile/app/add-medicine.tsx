@@ -21,7 +21,7 @@ import { Colors, Typography, Spacing } from '@/constants/theme';
 import ApiService from '@/services/api';
 import NotificationService from '@/services/notifications';
 import { useAppDispatch } from '@/store/hooks';
-import { addMedicine, Medicine } from '@/store/slices/medicineSlice';
+import { addMedicine } from '@/store/slices/medicineSlice';
 import * as Haptics from 'expo-haptics';
 
 export default function AddMedicineScreen() {
@@ -35,8 +35,9 @@ export default function AddMedicineScreen() {
     today.setHours(0, 0, 0, 0); // Set to start of day
     return today;
   });
-  const [selectedHour, setSelectedHour] = useState(9);
+  const [selectedHour, setSelectedHour] = useState(9); // 1-12 for display
   const [selectedMinute, setSelectedMinute] = useState(0);
+  const [selectedAmPm, setSelectedAmPm] = useState<'AM' | 'PM'>('AM');
   const yearScrollRef = useRef<ScrollView>(null);
   const monthScrollRef = useRef<ScrollView>(null);
   const dayScrollRef = useRef<ScrollView>(null);
@@ -85,18 +86,19 @@ export default function AddMedicineScreen() {
       setLoading(true);
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
-      const response = await ApiService.createMedicine({
+      // Dispatch the thunk which will make the API call
+      const result = await dispatch(addMedicine({
         name: formData.name.trim(),
         dosage: formData.dosage.trim(),
         frequency: formData.frequency,
         custom_times: formData.frequency === 'custom' ? formData.custom_times : undefined,
         start_date: formData.start_date,
         duration_days: parseInt(formData.duration_days),
-      });
+      }));
 
-      if (response.success) {
-        // Add medicine to Redux store immediately
-        dispatch(addMedicine(response.data as Medicine));
+      // Only proceed if the API call was successful
+      if (addMedicine.fulfilled.match(result)) {
+        const medicine = result.payload;
 
         // Schedule notifications
         const times =
@@ -106,12 +108,18 @@ export default function AddMedicineScreen() {
             ? ['09:00']
             : ['09:00', '21:00'];
 
-        const startDate = new Date(formData.start_date);
+        // Parse start_date as local date (IST) - YYYY-MM-DD format
+        // Split and create date to avoid UTC parsing issues
+        const [year, month, day] = formData.start_date.split('-').map(Number);
+        const startDate = new Date(year, month - 1, day); // month is 0-indexed
+        startDate.setHours(0, 0, 0, 0); // Set to start of day in local timezone
+        
         const endDate = new Date(startDate);
         endDate.setDate(endDate.getDate() + parseInt(formData.duration_days) - 1);
+        endDate.setHours(23, 59, 59, 999); // Set to end of day
 
         await NotificationService.scheduleMedicineNotifications(
-          response.data.id,
+          medicine.id,
           formData.name,
           formData.dosage,
           times,
@@ -121,10 +129,18 @@ export default function AddMedicineScreen() {
 
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         router.back();
+      } else {
+        // The thunk was rejected, error is already set in Redux state
+        throw new Error(result.payload as string || 'Failed to create medicine');
       }
     } catch (error) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert('Error', error instanceof Error ? error.message : 'Failed to create medicine');
+      Toast.show({
+        type: 'error',
+        text1: 'Error',
+        text2: error instanceof Error ? error.message : 'Failed to create medicine',
+        position: 'top',
+      });
     } finally {
       setLoading(false);
     }
@@ -132,22 +148,37 @@ export default function AddMedicineScreen() {
 
   const openTimePicker = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    // Default to 9 AM
     setSelectedHour(9);
     setSelectedMinute(0);
+    setSelectedAmPm('AM');
     setShowTimePicker(true);
     // Scroll to selected values after modal opens
     setTimeout(() => {
-      hourScrollRef.current?.scrollTo({ y: 9 * 50, animated: true });
+      hourScrollRef.current?.scrollTo({ y: (9 - 1) * 50, animated: true }); // 9 is index 8 (0-indexed from 1)
       minuteScrollRef.current?.scrollTo({ y: 0, animated: true });
     }, 100);
   };
 
   const confirmTime = () => {
-    const timeString = `${String(selectedHour).padStart(2, '0')}:${String(selectedMinute).padStart(2, '0')}`;
+    // Convert 12-hour format to 24-hour format for storage
+    let hour24 = selectedHour;
+    if (selectedAmPm === 'PM' && selectedHour !== 12) {
+      hour24 = selectedHour + 12;
+    } else if (selectedAmPm === 'AM' && selectedHour === 12) {
+      hour24 = 0;
+    }
+    
+    const timeString = `${String(hour24).padStart(2, '0')}:${String(selectedMinute).padStart(2, '0')}`;
     
     // Check if time already exists
     if (formData.custom_times.includes(timeString)) {
-      Alert.alert('Duplicate Time', 'This time is already added');
+      Toast.show({
+        type: 'error',
+        text1: 'Duplicate Time',
+        text2: 'This time is already added',
+        position: 'top',
+      });
       return;
     }
 
@@ -165,7 +196,7 @@ export default function AddMedicineScreen() {
 
   const changeHour = (delta: number) => {
     const newHour = selectedHour + delta;
-    if (newHour >= 0 && newHour <= 23) {
+    if (newHour >= 1 && newHour <= 12) {
       setSelectedHour(newHour);
     }
   };
@@ -182,6 +213,14 @@ export default function AddMedicineScreen() {
       ...formData,
       custom_times: formData.custom_times.filter((_, i) => i !== index),
     });
+  };
+
+  const formatTimeDisplay = (time24: string): string => {
+    // Convert 24-hour format (HH:mm) to 12-hour format (h:mm AM/PM)
+    const [hours, minutes] = time24.split(':').map(Number);
+    const hour12 = hours === 0 ? 12 : hours > 12 ? hours - 12 : hours;
+    const amPm = hours >= 12 ? 'PM' : 'AM';
+    return `${hour12}:${String(minutes).padStart(2, '0')} ${amPm}`;
   };
 
   const formatDate = (date: Date): string => {
@@ -357,7 +396,7 @@ export default function AddMedicineScreen() {
                   ) : (
                     formData.custom_times.map((time, index) => (
                       <View key={index} style={styles.customTimeItem}>
-                        <Text style={styles.customTimeText}>{time}</Text>
+                        <Text style={styles.customTimeText}>{formatTimeDisplay(time)}</Text>
                         <TouchableOpacity onPress={() => removeCustomTime(index)}>
                           <Text style={styles.removeTimeText}>Remove</Text>
                         </TouchableOpacity>
@@ -625,8 +664,8 @@ export default function AddMedicineScreen() {
                     contentContainerStyle={styles.scrollablePickerContent}
                     showsVerticalScrollIndicator={false}
                   >
-                    {Array.from({ length: 24 }, (_, i) => {
-                      const hour = i;
+                    {Array.from({ length: 12 }, (_, i) => {
+                      const hour = i + 1; // 1-12 for 12-hour format
                       const isSelected = selectedHour === hour;
                       return (
                         <TouchableOpacity
@@ -643,7 +682,7 @@ export default function AddMedicineScreen() {
                               isSelected && styles.scrollablePickerTextSelected,
                             ]}
                           >
-                            {String(hour).padStart(2, '0')}
+                            {hour}
                           </Text>
                         </TouchableOpacity>
                       );
@@ -682,6 +721,38 @@ export default function AddMedicineScreen() {
                             ]}
                           >
                             {String(minute).padStart(2, '0')}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+
+                <View style={styles.timePickerColumn}>
+                  <Text style={styles.timePickerLabel}>AM/PM</Text>
+                  <ScrollView
+                    style={styles.scrollablePicker}
+                    contentContainerStyle={styles.scrollablePickerContent}
+                    showsVerticalScrollIndicator={false}
+                  >
+                    {(['AM', 'PM'] as const).map((amPm) => {
+                      const isSelected = selectedAmPm === amPm;
+                      return (
+                        <TouchableOpacity
+                          key={amPm}
+                          style={[
+                            styles.scrollablePickerItem,
+                            isSelected && styles.scrollablePickerItemSelected,
+                          ]}
+                          onPress={() => setSelectedAmPm(amPm)}
+                        >
+                          <Text
+                            style={[
+                              styles.scrollablePickerText,
+                              isSelected && styles.scrollablePickerTextSelected,
+                            ]}
+                          >
+                            {amPm}
                           </Text>
                         </TouchableOpacity>
                       );

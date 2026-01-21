@@ -78,37 +78,52 @@ class NotificationService {
     endDate: Date
   ): Promise<string[]> {
     const notificationIds: string[] = [];
+    const now = new Date();
 
     // Generate dates between start and end
     const dates: Date[] = [];
     const currentDate = new Date(startDate);
-    while (currentDate <= endDate) {
+    currentDate.setHours(0, 0, 0, 0); // Ensure start of day
+    
+    const endDateCopy = new Date(endDate);
+    endDateCopy.setHours(23, 59, 59, 999); // Ensure end of day
+
+    while (currentDate <= endDateCopy) {
       for (const time of times) {
         const [hours, minutes] = time.split(':').map(Number);
         const notificationDate = new Date(currentDate);
         notificationDate.setHours(hours, minutes, 0, 0);
 
-        // Only schedule future notifications
-        // If date is today, allow future times; if date is future, allow all times
-        const now = new Date();
-        if (notificationDate > now) {
+        // Schedule notifications for times within the next 24 hours
+        // Allow scheduling even if the time is very close to now (within 1 minute)
+        // This handles cases where medicine is added very close to the scheduled time
+        const oneMinuteFromNow = now.getTime() - 60000; // Allow 1 minute in the past
+        const oneDayFromNow = now.getTime() + 24 * 60 * 60 * 1000; // 24 hours in the future
+        
+        if (notificationDate.getTime() >= oneMinuteFromNow && notificationDate.getTime() <= oneDayFromNow) {
           dates.push(notificationDate);
         }
       }
+      // Move to next day
       currentDate.setDate(currentDate.getDate() + 1);
     }
 
     // Schedule all notifications
     for (const date of dates) {
       const identifier = `${medicineId}_${date.getTime()}`;
-      const notificationId = await this.scheduleNotification(
-        identifier,
-        'Medication Reminder',
-        `Time to take ${medicineName} (${dosage})`,
-        date,
-        { medicineId }
-      );
-      notificationIds.push(notificationId);
+      try {
+        const notificationId = await this.scheduleNotification(
+          identifier,
+          'Medication Reminder',
+          `Time to take ${medicineName} (${dosage})`,
+          date,
+          { medicineId }
+        );
+        notificationIds.push(notificationId);
+      } catch (error) {
+        // Log error but continue scheduling other notifications
+        console.error(`Failed to schedule notification for ${date.toISOString()}:`, error);
+      }
     }
 
     return notificationIds;

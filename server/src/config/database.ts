@@ -24,11 +24,8 @@ class Database {
   }
 
   async query(text: string, params?: any[]) {
-    const start = Date.now();
     try {
       const res = await this.pool.query(text, params);
-      const duration = Date.now() - start;
-      logger.debug('Executed query', { text, duration, rows: res.rowCount });
       return res;
     } catch (error) {
       logger.error('Database query error', { text, error });
@@ -38,8 +35,13 @@ class Database {
 
   async connect() {
     try {
-      await this.pool.query('SELECT NOW()');
-      logger.info('Database connected successfully');
+      // Set timezone to IST (Asia/Kolkata)
+      await this.pool.query("SET timezone = 'Asia/Kolkata'");
+      const result = await this.pool.query('SELECT NOW()');
+      logger.info('Database connected successfully', { 
+        serverTime: result.rows[0].now,
+        timezone: 'Asia/Kolkata (IST)' 
+      });
     } catch (error) {
       logger.error('Database connection error', error);
       throw error;

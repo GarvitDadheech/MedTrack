@@ -10,20 +10,30 @@ export interface CreateDoseLogDto {
 export class DoseService {
   async logDose(userId: string, medicineId: string): Promise<DoseLog> {
     try {
-      // First, find the next pending dose ID using a subquery
+      // Find the next pending dose scheduled for today or within the next 24 hours
+      // Simplified logic: Allow marking ANY pending dose scheduled for today (regardless of time)
+      // OR any pending dose scheduled within the next 24 hours
+      // This ensures users can mark doses immediately after adding them, even if scheduled time is very close to now
       const findResult = await db.query(
         `SELECT id FROM dose_logs
          WHERE user_id = $1 
            AND medicine_id = $2 
            AND status = 'pending'
-           AND scheduled_time <= CURRENT_TIMESTAMP + INTERVAL '1 hour'
+           AND (
+             -- Doses scheduled for today (any time today, even if slightly in future)
+             DATE(scheduled_time) = CURRENT_DATE
+             OR
+             -- Doses scheduled for tomorrow or future (within next 24 hours)
+             (scheduled_time > CURRENT_TIMESTAMP 
+              AND scheduled_time <= CURRENT_TIMESTAMP + INTERVAL '24 hours')
+           )
          ORDER BY scheduled_time ASC
          LIMIT 1`,
         [userId, medicineId]
       );
 
       if (findResult.rows.length === 0) {
-        throw new Error('No pending dose found for this medicine');
+        throw new Error('No pending dose found for this medicine. Please ensure the medicine has scheduled doses for today or within the next 24 hours.');
       }
 
       const doseId = findResult.rows[0].id;

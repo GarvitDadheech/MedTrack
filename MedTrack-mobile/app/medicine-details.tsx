@@ -69,17 +69,20 @@ export default function MedicineDetailsScreen() {
             try {
               // Cancel all notifications for this medicine
               await NotificationService.cancelMedicineNotifications(id);
-              await ApiService.deleteMedicine(id);
-              // Remove from Redux store
-              dispatch(removeMedicine(id));
-              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-              router.back();
-            } catch {
+              // Dispatch the thunk which will make the API call and remove from store on success
+              const result = await dispatch(removeMedicine(id));
+              if (removeMedicine.fulfilled.match(result)) {
+                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                router.back();
+              } else {
+                throw new Error(result.payload as string || 'Failed to delete medicine');
+              }
+            } catch (error) {
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
               Toast.show({
                 type: 'error',
                 text1: 'Error',
-                text2: 'Failed to delete medicine',
+                text2: error instanceof Error ? error.message : 'Failed to delete medicine',
                 position: 'top',
               });
             }

@@ -26,12 +26,37 @@ app.use(
 // Request logging middleware
 app.use((req: express.Request, res: express.Response, next: express.NextFunction) => {
   const start = Date.now();
+  
+  // Log incoming request with data
+  const requestData: any = {
+    method: req.method,
+    path: req.path,
+    ip: req.ip,
+  };
+  
+  // Include request body for POST/PUT requests (excluding sensitive data)
+  if (['POST', 'PUT', 'PATCH'].includes(req.method) && req.body) {
+    const bodyCopy = { ...req.body };
+    // Remove sensitive fields if present
+    if (bodyCopy.password) delete bodyCopy.password;
+    if (bodyCopy.token) delete bodyCopy.token;
+    requestData.body = bodyCopy;
+  }
+  
+  // Include query parameters
+  if (Object.keys(req.query).length > 0) {
+    requestData.query = req.query;
+  }
+  
+  logger.info('API Request', requestData);
+  
   res.on('finish', () => {
     const duration = Date.now() - start;
-    logger.info(`${req.method} ${req.path}`, {
+    logger.info('API Response', {
+      method: req.method,
+      path: req.path,
       status: res.statusCode,
       duration: `${duration}ms`,
-      ip: req.ip,
     });
   });
   next();

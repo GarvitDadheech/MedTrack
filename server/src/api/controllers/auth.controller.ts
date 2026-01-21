@@ -22,14 +22,33 @@ export class AuthController {
         return;
       }
 
+      logger.info('Google login attempt', {
+        hasToken: !!idToken,
+      });
+
       // Verify Google token
       const googlePayload = await this.authService.verifyGoogleToken(idToken);
+
+      logger.info('Google token verified', {
+        email: googlePayload.email,
+      });
 
       // Find or create user
       const user = await this.authService.findOrCreateUser(googlePayload);
 
+      logger.info('User authenticated', {
+        userId: user.id,
+        email: user.email,
+        isNewUser: user.created_at === user.updated_at,
+      });
+
       // Generate JWT
       const token = this.authService.generateJWT(user);
+
+      logger.info('Google login successful', {
+        userId: user.id,
+        email: user.email,
+      });
 
       res.status(HTTP_STATUS.OK).json({
         success: true,

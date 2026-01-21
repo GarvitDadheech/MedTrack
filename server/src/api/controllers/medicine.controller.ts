@@ -21,7 +21,18 @@ export class MedicineController {
         return;
       }
 
+      logger.info('Creating medicine', {
+        userId: req.user.userId,
+        medicineData: req.body,
+      });
+
       const medicine = await this.medicineService.createMedicine(req.user.userId, req.body);
+
+      logger.info('Medicine created successfully', {
+        medicineId: medicine.id,
+        name: medicine.name,
+        userId: req.user.userId,
+      });
 
       res.status(HTTP_STATUS.CREATED).json({
         success: true,
@@ -46,7 +57,16 @@ export class MedicineController {
         return;
       }
 
+      logger.info('Fetching medicines', {
+        userId: req.user.userId,
+      });
+
       const medicines = await this.medicineService.getMedicinesByUserId(req.user.userId);
+
+      logger.info('Medicines fetched successfully', {
+        userId: req.user.userId,
+        count: medicines.length,
+      });
 
       res.status(HTTP_STATUS.OK).json({
         success: true,
@@ -102,7 +122,20 @@ export class MedicineController {
       }
 
       const { id } = req.params;
+      
+      logger.info('Updating medicine', {
+        medicineId: id,
+        userId: req.user.userId,
+        updateData: req.body,
+      });
+
       const medicine = await this.medicineService.updateMedicine(id, req.user.userId, req.body);
+
+      logger.info('Medicine updated successfully', {
+        medicineId: id,
+        name: medicine.name,
+        userId: req.user.userId,
+      });
 
       res.status(HTTP_STATUS.OK).json({
         success: true,
@@ -132,7 +165,18 @@ export class MedicineController {
       }
 
       const { id } = req.params;
+      
+      logger.info('Deleting medicine', {
+        medicineId: id,
+        userId: req.user.userId,
+      });
+
       await this.medicineService.deleteMedicine(id, req.user.userId);
+
+      logger.info('Medicine deleted successfully', {
+        medicineId: id,
+        userId: req.user.userId,
+      });
 
       res.status(HTTP_STATUS.NO_CONTENT).send();
     } catch (error) {

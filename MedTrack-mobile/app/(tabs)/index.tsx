@@ -40,11 +40,38 @@ export default function MedicinesScreen() {
     dispatch(fetchMedicines());
   }, [dispatch]);
 
-  const handleRefresh = () => {
+  const handleRefresh = async () => {
     setRefreshing(true);
-    dispatch(fetchMedicines()).finally(() => {
+    try {
+      const result = await dispatch(fetchMedicines());
+      if (fetchMedicines.fulfilled.match(result)) {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        Toast.show({
+          type: 'success',
+          text1: 'Refreshed',
+          text2: 'Medicines list updated',
+          position: 'top',
+        });
+      } else {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        Toast.show({
+          type: 'error',
+          text1: 'Error',
+          text2: result.payload as string || 'Failed to refresh medicines',
+          position: 'top',
+        });
+      }
+    } catch (error) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Toast.show({
+        type: 'error',
+        text1: 'Error',
+        text2: error instanceof Error ? error.message : 'Failed to refresh medicines',
+        position: 'top',
+      });
+    } finally {
       setRefreshing(false);
-    });
+    }
   };
 
   const handleAddMedicine = () => {

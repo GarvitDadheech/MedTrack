@@ -1,6 +1,9 @@
 -- MedTrack Database Schema
 -- Run this file to create all required tables and indexes
 
+-- Set timezone to IST (Asia/Kolkata)
+SET timezone = 'Asia/Kolkata';
+
 -- Users table
 CREATE TABLE IF NOT EXISTS users (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
