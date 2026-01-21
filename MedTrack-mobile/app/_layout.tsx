@@ -20,6 +20,7 @@ import { useNotifications } from '@/hooks/useNotifications';
 import { store } from '@/store';
 import Toast from 'react-native-toast-message';
 import { toastConfig } from '@/components/ToastConfig';
+import ApiService from '@/services/api';
 
 // Keep the splash screen visible while we fetch resources
 SplashScreen.preventAutoHideAsync();
@@ -83,14 +84,38 @@ export default function RootLayout() {
   }, []);
 
   // Re-check auth when segments change (navigation events)
+  // But debounce it to avoid too many checks
   useEffect(() => {
-    checkAuth();
+    const timeoutId = setTimeout(() => {
+      checkAuth();
+    }, 100);
+    return () => clearTimeout(timeoutId);
   }, [segments]);
 
   const checkAuth = async () => {
     try {
       const token = await AsyncStorage.getItem('@medtrack:token');
-      setIsAuthenticated(!!token);
+      
+      if (!token) {
+        setIsAuthenticated(false);
+        return;
+      }
+
+      // Verify token by calling API
+      try {
+        const response = await ApiService.getCurrentUser();
+        if (response.success && response.data) {
+          setIsAuthenticated(true);
+        } else {
+          // User not found or invalid token
+          await AsyncStorage.removeItem('@medtrack:token');
+          setIsAuthenticated(false);
+        }
+      } catch (error) {
+        // API call failed - token is invalid or user doesn't exist
+        await AsyncStorage.removeItem('@medtrack:token');
+        setIsAuthenticated(false);
+      }
     } catch (error) {
       setIsAuthenticated(false);
     }

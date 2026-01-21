@@ -27,12 +27,12 @@ export default function LoginScreen() {
 
       const result = await AuthService.signInWithGoogle();
 
-      if (result.success) {
+      if (result.success && result.token) {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        // Ensure token is stored before navigation
-        await new Promise((resolve) => setTimeout(resolve, 200));
-        // Use push instead of replace to allow navigation stack to update
-        router.push('/(tabs)');
+        // Small delay to ensure token is stored in AsyncStorage
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        // Navigate to dashboard - the _layout will handle auth check and redirect
+        router.replace('/(tabs)');
       } else {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
         setError(result.error || 'Authentication failed');

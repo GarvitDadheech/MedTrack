@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { AuthController } from '../controllers/auth.controller';
+import { authenticate } from '../../middleware/auth.middleware';
 import { z } from 'zod';
 
 const router = Router();
@@ -32,5 +33,6 @@ const validate = (schema: z.ZodSchema) => {
 };
 
 router.post('/google', validate(googleLoginSchema), authController.googleLogin);
+router.get('/me', authenticate, authController.getCurrentUser);
 
 export default router;

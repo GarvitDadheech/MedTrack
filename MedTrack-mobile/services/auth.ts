@@ -28,21 +28,46 @@ class AuthService {
       // Check if Google Play Services are available
       await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
 
-      // Sign in
-      await GoogleSignin.signIn();
-
-      // Get tokens
-      const tokens = await GoogleSignin.getTokens();
-
-      if (!tokens.idToken) {
+      // Sign in - this will show account picker if not already signed in
+      // or use existing account if already signed in
+      const signInResult = await GoogleSignin.signIn();
+      
+      if (!signInResult) {
         return {
           success: false,
-          error: 'No ID token received from Google',
+          error: 'Sign in was cancelled',
+        };
+      }
+
+      // Get tokens after sign in
+      // Retry a few times if token is not immediately available
+      let idToken: string | null = null;
+      let retries = 3;
+      
+      while (!idToken && retries > 0) {
+        try {
+          const tokens = await GoogleSignin.getTokens();
+          idToken = tokens.idToken || null;
+          if (idToken) break;
+        } catch {
+          // Token not available yet, wait a bit and retry
+        }
+        
+        if (!idToken) {
+          await new Promise((resolve) => setTimeout(resolve, 200));
+          retries--;
+        }
+      }
+
+      if (!idToken) {
+        return {
+          success: false,
+          error: 'No ID token received from Google. Please try again.',
         };
       }
 
       // Send ID token to backend
-      const apiResponse = await ApiService.googleLogin(tokens.idToken);
+      const apiResponse = await ApiService.googleLogin(idToken);
 
       if (apiResponse.success) {
         return {

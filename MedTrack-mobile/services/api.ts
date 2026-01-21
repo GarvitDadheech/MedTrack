@@ -92,6 +92,17 @@ class ApiService {
     return response;
   }
 
+  async getCurrentUser() {
+    return this.request<{
+      success: boolean;
+      data: {
+        id: string;
+        email: string;
+        name: string;
+      };
+    }>('/auth/me');
+  }
+
   // Medicines
   async getMedicines() {
     return this.request<{

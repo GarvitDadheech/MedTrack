@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { AuthRequest } from '../../middleware/auth.middleware';
 import { AuthService } from '../services/auth.service';
 import { HTTP_STATUS } from '../../constants';
 import logger from '../../utils/logger';
@@ -66,6 +67,43 @@ export class AuthController {
       res.status(HTTP_STATUS.UNAUTHORIZED).json({
         success: false,
         message: error instanceof Error ? error.message : 'Authentication failed',
+      });
+    }
+  };
+
+  getCurrentUser = async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+      if (!req.user) {
+        res.status(HTTP_STATUS.UNAUTHORIZED).json({
+          success: false,
+          message: 'Unauthorized',
+        });
+        return;
+      }
+
+      const user = await this.authService.getUserById(req.user.userId);
+
+      if (!user) {
+        res.status(HTTP_STATUS.NOT_FOUND).json({
+          success: false,
+          message: 'User not found',
+        });
+        return;
+      }
+
+      res.status(HTTP_STATUS.OK).json({
+        success: true,
+        data: {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+        },
+      });
+    } catch (error) {
+      logger.error('Get current user error', error);
+      res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
+        success: false,
+        message: 'Failed to fetch user',
       });
     }
   };
