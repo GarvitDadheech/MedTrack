@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useEffect } from 'react';
 import {
   View,
   Text,
@@ -9,52 +9,42 @@ import {
   Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import * as Notifications from 'expo-notifications';
+import Toast from 'react-native-toast-message';
 import { Colors, Typography, Spacing, Shadows } from '@/constants/theme';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
-import ApiService from '@/services/api';
 import AuthService from '@/services/auth';
+import NotificationService from '@/services/notifications';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
+import { fetchMedicines, clearMedicines, Medicine } from '@/store/slices/medicineSlice';
 import * as Haptics from 'expo-haptics';
-
-interface Medicine {
-  id: string;
-  name: string;
-  dosage: string;
-  frequency: 'once_daily' | 'twice_daily' | 'custom';
-  custom_times?: string[];
-  start_date: string;
-  duration_days: number;
-  end_date: string;
-}
 
 export default function MedicinesScreen() {
   const router = useRouter();
-  const [medicines, setMedicines] = useState<Medicine[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const dispatch = useAppDispatch();
+  const { medicines, loading } = useAppSelector((state) => state.medicines);
+  const [refreshing, setRefreshing] = React.useState(false);
 
-  const loadMedicines = useCallback(async () => {
-    try {
-      const response = await ApiService.getMedicines();
-      if (response.success) {
-        setMedicines(response.data);
-      }
-    } catch (error) {
-      Alert.alert('Error', 'Failed to load medicines');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+  // Load medicines when screen is focused
+  useFocusEffect(
+    React.useCallback(() => {
+      dispatch(fetchMedicines());
+    }, [dispatch])
+  );
 
+  // Also load on mount
   useEffect(() => {
-    loadMedicines();
-  }, [loadMedicines]);
+    dispatch(fetchMedicines());
+  }, [dispatch]);
 
   const handleRefresh = () => {
     setRefreshing(true);
-    loadMedicines();
+    dispatch(fetchMedicines()).finally(() => {
+      setRefreshing(false);
+    });
   };
 
   const handleAddMedicine = () => {
@@ -81,6 +71,7 @@ export default function MedicinesScreen() {
           style: 'destructive',
           onPress: async () => {
             await AuthService.signOut();
+            dispatch(clearMedicines());
             router.replace('/(auth)/login');
           },
         },
@@ -88,7 +79,102 @@ export default function MedicinesScreen() {
     );
   };
 
-  const formatFrequency = (frequency: string, customTimes?: string[]) => {
+  const testNotification = async () => {
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      
+      // Request permissions first
+      const hasPermission = await NotificationService.requestPermissions();
+      if (!hasPermission) {
+        Toast.show({
+          type: 'error',
+          text1: 'Permission Required',
+          text2: 'Please enable notifications in your device settings',
+          position: 'top',
+        });
+        return;
+      }
+
+      // Show options for testing
+      Alert.alert(
+        'Test Notification',
+        'Choose a test option:',
+        [
+          {
+            text: 'Immediate',
+            onPress: async () => {
+              await Notifications.scheduleNotificationAsync({
+                content: {
+                  title: 'Medication Reminder',
+                  body: 'Time to take Paracetamol (500mg)',
+                  sound: true,
+                  priority: Notifications.AndroidNotificationPriority.HIGH,
+                  data: { medicineId: 'test-123' },
+                },
+                trigger: null, // Immediate
+              });
+              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+              Toast.show({
+                type: 'success',
+                text1: 'Success',
+                text2: 'Notification sent! Check your notification tray.',
+                position: 'top',
+              });
+            },
+          },
+          {
+            text: 'In 5 seconds',
+            onPress: async () => {
+              const date = new Date();
+              date.setSeconds(date.getSeconds() + 5);
+              await Notifications.scheduleNotificationAsync({
+                content: {
+                  title: 'Medication Reminder',
+                  body: 'Time to take Paracetamol (500mg)',
+                  sound: true,
+                  priority: Notifications.AndroidNotificationPriority.HIGH,
+                  data: { medicineId: 'test-123' },
+                },
+                trigger: {
+                  type: Notifications.SchedulableTriggerInputTypes.DATE,
+                  date: date,
+                },
+              });
+              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+              Toast.show({
+                type: 'success',
+                text1: 'Scheduled',
+                text2: 'Notification will appear in 5 seconds!',
+                position: 'top',
+              });
+            },
+          },
+          {
+            text: 'View Scheduled',
+            onPress: async () => {
+              const scheduled = await NotificationService.getAllScheduledNotifications();
+              Toast.show({
+                type: 'info',
+                text1: 'Scheduled Notifications',
+                text2: `You have ${scheduled.length} notification(s) scheduled.`,
+                position: 'top',
+              });
+            },
+          },
+          { text: 'Cancel', style: 'cancel' },
+        ]
+      );
+    } catch {
+      Toast.show({
+        type: 'error',
+        text1: 'Error',
+        text2: 'Failed to test notification',
+        position: 'top',
+      });
+    }
+  };
+
+  const formatFrequency = (frequency: string, customTimes?: string[] | null) => {
     switch (frequency) {
       case 'once_daily':
         return 'Once Daily';
@@ -147,9 +233,14 @@ export default function MedicinesScreen() {
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
         <Text style={styles.title}>My Medicines</Text>
-        <TouchableOpacity onPress={handleSignOut}>
-          <Text style={styles.signOutText}>Sign Out</Text>
-        </TouchableOpacity>
+        <View style={styles.headerActions}>
+          <TouchableOpacity onPress={testNotification} style={styles.testButton}>
+            <Ionicons name="notifications-outline" size={20} color={Colors.primary} />
+          </TouchableOpacity>
+          <TouchableOpacity onPress={handleSignOut}>
+            <Text style={styles.signOutText}>Sign Out</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {medicines.length === 0 && !loading ? (
@@ -214,6 +305,14 @@ const styles = StyleSheet.create({
     fontFamily: Typography.fontFamily.bold,
     fontSize: Typography.fontSize.xxl,
     color: Colors.text,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+  },
+  testButton: {
+    padding: Spacing.xs,
   },
   signOutText: {
     fontFamily: Typography.fontFamily.medium,

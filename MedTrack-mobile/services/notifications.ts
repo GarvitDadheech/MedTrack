@@ -89,7 +89,9 @@ class NotificationService {
         notificationDate.setHours(hours, minutes, 0, 0);
 
         // Only schedule future notifications
-        if (notificationDate > new Date()) {
+        // If date is today, allow future times; if date is future, allow all times
+        const now = new Date();
+        if (notificationDate > now) {
           dates.push(notificationDate);
         }
       }

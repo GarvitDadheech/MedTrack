@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -10,6 +10,7 @@ import {
   Alert,
   Modal,
 } from 'react-native';
+import Toast from 'react-native-toast-message';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,13 +20,28 @@ import Card from '@/components/ui/Card';
 import { Colors, Typography, Spacing } from '@/constants/theme';
 import ApiService from '@/services/api';
 import NotificationService from '@/services/notifications';
+import { useAppDispatch } from '@/store/hooks';
+import { addMedicine, Medicine } from '@/store/slices/medicineSlice';
 import * as Haptics from 'expo-haptics';
 
 export default function AddMedicineScreen() {
   const router = useRouter();
+  const dispatch = useAppDispatch();
   const [loading, setLoading] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
-  const [selectedDate, setSelectedDate] = useState(new Date());
+  const [showTimePicker, setShowTimePicker] = useState(false);
+  const [selectedDate, setSelectedDate] = useState(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0); // Set to start of day
+    return today;
+  });
+  const [selectedHour, setSelectedHour] = useState(9);
+  const [selectedMinute, setSelectedMinute] = useState(0);
+  const yearScrollRef = useRef<ScrollView>(null);
+  const monthScrollRef = useRef<ScrollView>(null);
+  const dayScrollRef = useRef<ScrollView>(null);
+  const hourScrollRef = useRef<ScrollView>(null);
+  const minuteScrollRef = useRef<ScrollView>(null);
   const [formData, setFormData] = useState({
     name: '',
     dosage: '',
@@ -79,6 +95,9 @@ export default function AddMedicineScreen() {
       });
 
       if (response.success) {
+        // Add medicine to Redux store immediately
+        dispatch(addMedicine(response.data as Medicine));
+
         // Schedule notifications
         const times =
           formData.frequency === 'custom'
@@ -111,28 +130,51 @@ export default function AddMedicineScreen() {
     }
   };
 
-  const addCustomTime = () => {
-    Alert.prompt(
-      'Add Time',
-      'Enter time in HH:mm format (e.g., 09:00)',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Add',
-          onPress: (time: string | undefined) => {
-            if (time && /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/.test(time)) {
-              setFormData({
-                ...formData,
-                custom_times: [...formData.custom_times, time],
-              });
-            } else {
-              Alert.alert('Invalid Format', 'Please enter time in HH:mm format');
-            }
-          },
-        },
-      ],
-      'plain-text'
-    );
+  const openTimePicker = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setSelectedHour(9);
+    setSelectedMinute(0);
+    setShowTimePicker(true);
+    // Scroll to selected values after modal opens
+    setTimeout(() => {
+      hourScrollRef.current?.scrollTo({ y: 9 * 50, animated: true });
+      minuteScrollRef.current?.scrollTo({ y: 0, animated: true });
+    }, 100);
+  };
+
+  const confirmTime = () => {
+    const timeString = `${String(selectedHour).padStart(2, '0')}:${String(selectedMinute).padStart(2, '0')}`;
+    
+    // Check if time already exists
+    if (formData.custom_times.includes(timeString)) {
+      Alert.alert('Duplicate Time', 'This time is already added');
+      return;
+    }
+
+    setFormData({
+      ...formData,
+      custom_times: [...formData.custom_times, timeString].sort(),
+    });
+    setShowTimePicker(false);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  };
+
+  const cancelTimePicker = () => {
+    setShowTimePicker(false);
+  };
+
+  const changeHour = (delta: number) => {
+    const newHour = selectedHour + delta;
+    if (newHour >= 0 && newHour <= 23) {
+      setSelectedHour(newHour);
+    }
+  };
+
+  const changeMinute = (delta: number) => {
+    const newMinute = selectedMinute + delta;
+    if (newMinute >= 0 && newMinute <= 59) {
+      setSelectedMinute(newMinute);
+    }
   };
 
   const removeCustomTime = (index: number) => {
@@ -161,9 +203,24 @@ export default function AddMedicineScreen() {
 
   const openDatePicker = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const dateToUse = formData.start_date ? new Date(formData.start_date) : new Date();
+    let dateToUse: Date;
+    if (formData.start_date) {
+      dateToUse = new Date(formData.start_date);
+    } else {
+      // Default to today's date
+      dateToUse = new Date();
+      dateToUse.setHours(0, 0, 0, 0); // Set to start of day
+    }
     setSelectedDate(dateToUse);
     setShowDatePicker(true);
+    // Scroll to selected values after modal opens
+    setTimeout(() => {
+      const minYear = getMinDate().getFullYear();
+      const yearIndex = dateToUse.getFullYear() - minYear;
+      yearScrollRef.current?.scrollTo({ y: yearIndex * 50, animated: true });
+      monthScrollRef.current?.scrollTo({ y: dateToUse.getMonth() * 50, animated: true });
+      dayScrollRef.current?.scrollTo({ y: (dateToUse.getDate() - 1) * 50, animated: true });
+    }, 100);
   };
 
   const confirmDate = () => {
@@ -181,7 +238,7 @@ export default function AddMedicineScreen() {
   const changeYear = (delta: number) => {
     const newDate = new Date(selectedDate);
     newDate.setFullYear(newDate.getFullYear() + delta);
-    if (newDate >= new Date()) {
+    if (isDateValid(newDate)) {
       setSelectedDate(newDate);
     }
   };
@@ -189,7 +246,7 @@ export default function AddMedicineScreen() {
   const changeMonth = (delta: number) => {
     const newDate = new Date(selectedDate);
     newDate.setMonth(newDate.getMonth() + delta);
-    if (newDate >= new Date()) {
+    if (isDateValid(newDate)) {
       setSelectedDate(newDate);
     }
   };
@@ -197,7 +254,7 @@ export default function AddMedicineScreen() {
   const changeDay = (delta: number) => {
     const newDate = new Date(selectedDate);
     newDate.setDate(newDate.getDate() + delta);
-    if (newDate >= new Date()) {
+    if (isDateValid(newDate)) {
       setSelectedDate(newDate);
     }
   };
@@ -207,7 +264,18 @@ export default function AddMedicineScreen() {
   };
 
   const getMinDate = () => {
-    return new Date();
+    // Return today's date at midnight (start of day) to allow selecting today
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return today;
+  };
+
+  const isDateValid = (date: Date) => {
+    // Compare dates only (not time) - allow today and future dates
+    const minDate = getMinDate();
+    const dateOnly = new Date(date);
+    dateOnly.setHours(0, 0, 0, 0);
+    return dateOnly >= minDate;
   };
 
   return (
@@ -280,18 +348,22 @@ export default function AddMedicineScreen() {
                 <View style={styles.section}>
                   <View style={styles.customTimesHeader}>
                     <Text style={styles.sectionLabel}>Custom Times</Text>
-                    <TouchableOpacity onPress={addCustomTime}>
+                    <TouchableOpacity onPress={openTimePicker}>
                       <Text style={styles.addTimeText}>+ Add Time</Text>
                     </TouchableOpacity>
                   </View>
-                  {formData.custom_times.map((time, index) => (
-                    <View key={index} style={styles.customTimeItem}>
-                      <Text style={styles.customTimeText}>{time}</Text>
-                      <TouchableOpacity onPress={() => removeCustomTime(index)}>
-                        <Text style={styles.removeTimeText}>Remove</Text>
-                      </TouchableOpacity>
-                    </View>
-                  ))}
+                  {formData.custom_times.length === 0 ? (
+                    <Text style={styles.emptyTimesText}>No times added yet</Text>
+                  ) : (
+                    formData.custom_times.map((time, index) => (
+                      <View key={index} style={styles.customTimeItem}>
+                        <Text style={styles.customTimeText}>{time}</Text>
+                        <TouchableOpacity onPress={() => removeCustomTime(index)}>
+                          <Text style={styles.removeTimeText}>Remove</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ))
+                  )}
                   {errors.custom_times && (
                     <Text style={styles.errorText}>{errors.custom_times}</Text>
                   )}
@@ -375,107 +447,253 @@ export default function AddMedicineScreen() {
               </TouchableOpacity>
             </View>
 
-            <View style={styles.datePickerContainer}>
-              <View style={styles.datePickerColumn}>
-                <Text style={styles.datePickerLabel}>Year</Text>
-                <View style={styles.datePickerControls}>
-                  <TouchableOpacity
-                    onPress={() => changeYear(-1)}
-                    style={styles.datePickerArrow}
-                    disabled={selectedDate.getFullYear() <= getMinDate().getFullYear()}
+            <ScrollView style={styles.datePickerScrollContainer} showsVerticalScrollIndicator={false}>
+              <View style={styles.datePickerContainer}>
+                <View style={styles.datePickerColumn}>
+                  <Text style={styles.datePickerLabel}>Year</Text>
+                  <ScrollView
+                    ref={yearScrollRef}
+                    style={styles.scrollablePicker}
+                    contentContainerStyle={styles.scrollablePickerContent}
+                    showsVerticalScrollIndicator={false}
                   >
-                    <Ionicons
-                      name="chevron-up"
-                      size={24}
-                      color={
-                        selectedDate.getFullYear() <= getMinDate().getFullYear()
-                          ? Colors.textLight
-                          : Colors.text
-                      }
-                    />
-                  </TouchableOpacity>
-                  <Text style={styles.datePickerValue}>{selectedDate.getFullYear()}</Text>
-                  <TouchableOpacity onPress={() => changeYear(1)} style={styles.datePickerArrow}>
-                    <Ionicons name="chevron-down" size={24} color={Colors.text} />
-                  </TouchableOpacity>
+                    {Array.from({ length: 10 }, (_, i) => {
+                      const year = getMinDate().getFullYear() + i;
+                      const isSelected = selectedDate.getFullYear() === year;
+                      return (
+                        <TouchableOpacity
+                          key={year}
+                          style={[
+                            styles.scrollablePickerItem,
+                            isSelected && styles.scrollablePickerItemSelected,
+                          ]}
+                          onPress={() => {
+                            const newDate = new Date(selectedDate);
+                            newDate.setFullYear(year);
+                            if (isDateValid(newDate)) {
+                              setSelectedDate(newDate);
+                            }
+                          }}
+                        >
+                          <Text
+                            style={[
+                              styles.scrollablePickerText,
+                              isSelected && styles.scrollablePickerTextSelected,
+                            ]}
+                          >
+                            {year}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
                 </View>
-              </View>
 
-              <View style={styles.datePickerColumn}>
-                <Text style={styles.datePickerLabel}>Month</Text>
-                <View style={styles.datePickerControls}>
-                  <TouchableOpacity
-                    onPress={() => changeMonth(-1)}
-                    style={styles.datePickerArrow}
-                    disabled={
-                      selectedDate.getFullYear() === getMinDate().getFullYear() &&
-                      selectedDate.getMonth() <= getMinDate().getMonth()
-                    }
+                <View style={styles.datePickerColumn}>
+                  <Text style={styles.datePickerLabel}>Month</Text>
+                  <ScrollView
+                    ref={monthScrollRef}
+                    style={styles.scrollablePicker}
+                    contentContainerStyle={styles.scrollablePickerContent}
+                    showsVerticalScrollIndicator={false}
                   >
-                    <Ionicons
-                      name="chevron-up"
-                      size={24}
-                      color={
-                        selectedDate.getFullYear() === getMinDate().getFullYear() &&
-                        selectedDate.getMonth() <= getMinDate().getMonth()
-                          ? Colors.textLight
-                          : Colors.text
-                      }
-                    />
-                  </TouchableOpacity>
-                  <Text style={styles.datePickerValue}>
-                    {selectedDate.toLocaleDateString('en-US', { month: 'short' })}
-                  </Text>
-                  <TouchableOpacity onPress={() => changeMonth(1)} style={styles.datePickerArrow}>
-                    <Ionicons name="chevron-down" size={24} color={Colors.text} />
-                  </TouchableOpacity>
+                    {Array.from({ length: 12 }, (_, i) => {
+                      const month = i;
+                      const isSelected = selectedDate.getMonth() === month;
+                      const monthName = new Date(2024, month, 1).toLocaleDateString('en-US', {
+                        month: 'short',
+                      });
+                      const testDate = new Date(selectedDate);
+                      testDate.setMonth(month);
+                      const isDisabled = !isDateValid(testDate);
+                      return (
+                        <TouchableOpacity
+                          key={month}
+                          style={[
+                            styles.scrollablePickerItem,
+                            isSelected && styles.scrollablePickerItemSelected,
+                            isDisabled && styles.scrollablePickerItemDisabled,
+                          ]}
+                          onPress={() => {
+                            if (!isDisabled) {
+                              const newDate = new Date(selectedDate);
+                              newDate.setMonth(month);
+                              if (isDateValid(newDate)) {
+                                setSelectedDate(newDate);
+                              }
+                            }
+                          }}
+                          disabled={isDisabled}
+                        >
+                          <Text
+                            style={[
+                              styles.scrollablePickerText,
+                              isSelected && styles.scrollablePickerTextSelected,
+                              isDisabled && styles.scrollablePickerTextDisabled,
+                            ]}
+                          >
+                            {monthName}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
                 </View>
-              </View>
 
-              <View style={styles.datePickerColumn}>
-                <Text style={styles.datePickerLabel}>Day</Text>
-                <View style={styles.datePickerControls}>
-                  <TouchableOpacity
-                    onPress={() => changeDay(-1)}
-                    style={styles.datePickerArrow}
-                    disabled={
-                      selectedDate.getTime() <= getMinDate().getTime() ||
-                      selectedDate.getDate() === 1
-                    }
+                <View style={styles.datePickerColumn}>
+                  <Text style={styles.datePickerLabel}>Day</Text>
+                  <ScrollView
+                    ref={dayScrollRef}
+                    style={styles.scrollablePicker}
+                    contentContainerStyle={styles.scrollablePickerContent}
+                    showsVerticalScrollIndicator={false}
                   >
-                    <Ionicons
-                      name="chevron-up"
-                      size={24}
-                      color={
-                        selectedDate.getTime() <= getMinDate().getTime() ||
-                        selectedDate.getDate() === 1
-                          ? Colors.textLight
-                          : Colors.text
-                      }
-                    />
-                  </TouchableOpacity>
-                  <Text style={styles.datePickerValue}>{selectedDate.getDate()}</Text>
-                  <TouchableOpacity
-                    onPress={() => changeDay(1)}
-                    style={styles.datePickerArrow}
-                    disabled={selectedDate.getDate() >= getDaysInMonth(selectedDate)}
-                  >
-                    <Ionicons
-                      name="chevron-down"
-                      size={24}
-                      color={
-                        selectedDate.getDate() >= getDaysInMonth(selectedDate)
-                          ? Colors.textLight
-                          : Colors.text
-                      }
-                    />
-                  </TouchableOpacity>
+                    {Array.from({ length: getDaysInMonth(selectedDate) }, (_, i) => {
+                      const day = i + 1;
+                      const isSelected = selectedDate.getDate() === day;
+                      const testDate = new Date(selectedDate);
+                      testDate.setDate(day);
+                      const isDisabled = !isDateValid(testDate);
+                      return (
+                        <TouchableOpacity
+                          key={day}
+                          style={[
+                            styles.scrollablePickerItem,
+                            isSelected && styles.scrollablePickerItemSelected,
+                            isDisabled && styles.scrollablePickerItemDisabled,
+                          ]}
+                          onPress={() => {
+                            if (!isDisabled) {
+                              const newDate = new Date(selectedDate);
+                              newDate.setDate(day);
+                              if (isDateValid(newDate)) {
+                                setSelectedDate(newDate);
+                              }
+                            }
+                          }}
+                          disabled={isDisabled}
+                        >
+                          <Text
+                            style={[
+                              styles.scrollablePickerText,
+                              isSelected && styles.scrollablePickerTextSelected,
+                              isDisabled && styles.scrollablePickerTextDisabled,
+                            ]}
+                          >
+                            {day}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
                 </View>
               </View>
-            </View>
+            </ScrollView>
           </View>
         </TouchableOpacity>
       </Modal>
+
+      <Modal
+        visible={showTimePicker}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={cancelTimePicker}
+      >
+        <TouchableOpacity 
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={cancelTimePicker}
+        >
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <TouchableOpacity onPress={cancelTimePicker} style={styles.modalButton}>
+                <Text style={styles.modalButtonText}>Cancel</Text>
+              </TouchableOpacity>
+              <Text style={styles.modalTitle}>Select Time</Text>
+              <TouchableOpacity onPress={confirmTime} style={styles.modalButton}>
+                <Text style={[styles.modalButtonText, styles.modalButtonTextPrimary]}>Done</Text>
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={styles.timePickerScrollContainer} showsVerticalScrollIndicator={false}>
+              <View style={styles.timePickerContainer}>
+                <View style={styles.timePickerColumn}>
+                  <Text style={styles.timePickerLabel}>Hour</Text>
+                  <ScrollView
+                    ref={hourScrollRef}
+                    style={styles.scrollablePicker}
+                    contentContainerStyle={styles.scrollablePickerContent}
+                    showsVerticalScrollIndicator={false}
+                  >
+                    {Array.from({ length: 24 }, (_, i) => {
+                      const hour = i;
+                      const isSelected = selectedHour === hour;
+                      return (
+                        <TouchableOpacity
+                          key={hour}
+                          style={[
+                            styles.scrollablePickerItem,
+                            isSelected && styles.scrollablePickerItemSelected,
+                          ]}
+                          onPress={() => setSelectedHour(hour)}
+                        >
+                          <Text
+                            style={[
+                              styles.scrollablePickerText,
+                              isSelected && styles.scrollablePickerTextSelected,
+                            ]}
+                          >
+                            {String(hour).padStart(2, '0')}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+
+                <View style={styles.timePickerSeparator}>
+                  <Text style={styles.timePickerSeparatorText}>:</Text>
+                </View>
+
+                <View style={styles.timePickerColumn}>
+                  <Text style={styles.timePickerLabel}>Minute</Text>
+                  <ScrollView
+                    ref={minuteScrollRef}
+                    style={styles.scrollablePicker}
+                    contentContainerStyle={styles.scrollablePickerContent}
+                    showsVerticalScrollIndicator={false}
+                  >
+                    {Array.from({ length: 60 }, (_, i) => {
+                      const minute = i;
+                      const isSelected = selectedMinute === minute;
+                      return (
+                        <TouchableOpacity
+                          key={minute}
+                          style={[
+                            styles.scrollablePickerItem,
+                            isSelected && styles.scrollablePickerItemSelected,
+                          ]}
+                          onPress={() => setSelectedMinute(minute)}
+                        >
+                          <Text
+                            style={[
+                              styles.scrollablePickerText,
+                              isSelected && styles.scrollablePickerTextSelected,
+                            ]}
+                          >
+                            {String(minute).padStart(2, '0')}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+              </View>
+            </ScrollView>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+      <Toast />
     </>
   );
 }
@@ -671,10 +889,13 @@ const styles = StyleSheet.create({
     fontSize: Typography.fontSize.lg,
     color: Colors.text,
   },
+  datePickerScrollContainer: {
+    maxHeight: 300,
+  },
   datePickerContainer: {
     flexDirection: 'row',
     justifyContent: 'space-around',
-    paddingVertical: Spacing.xl,
+    paddingVertical: Spacing.lg,
     paddingHorizontal: Spacing.lg,
   },
   datePickerColumn: {
@@ -687,21 +908,77 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     marginBottom: Spacing.md,
   },
-  datePickerControls: {
-    alignItems: 'center',
+  scrollablePicker: {
+    maxHeight: 200,
+    width: '100%',
   },
-  datePickerArrow: {
-    padding: Spacing.xs,
-    minHeight: 40,
-    justifyContent: 'center',
+  scrollablePickerContent: {
     alignItems: 'center',
+    paddingVertical: Spacing.md,
   },
-  datePickerValue: {
-    fontFamily: Typography.fontFamily.bold,
-    fontSize: Typography.fontSize.xl,
-    color: Colors.text,
-    marginVertical: Spacing.sm,
+  scrollablePickerItem: {
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
     minWidth: 60,
-    textAlign: 'center',
+    alignItems: 'center',
+    borderRadius: 8,
+    marginVertical: 2,
+  },
+  scrollablePickerItemSelected: {
+    backgroundColor: Colors.primaryLight,
+  },
+  scrollablePickerItemDisabled: {
+    opacity: 0.3,
+  },
+  scrollablePickerText: {
+    fontFamily: Typography.fontFamily.regular,
+    fontSize: Typography.fontSize.md,
+    color: Colors.textSecondary,
+  },
+  scrollablePickerTextSelected: {
+    fontFamily: Typography.fontFamily.bold,
+    fontSize: Typography.fontSize.lg,
+    color: Colors.primary,
+  },
+  scrollablePickerTextDisabled: {
+    color: Colors.textLight,
+  },
+  emptyTimesText: {
+    fontFamily: Typography.fontFamily.regular,
+    fontSize: Typography.fontSize.sm,
+    color: Colors.textLight,
+    fontStyle: 'italic',
+    paddingVertical: Spacing.sm,
+  },
+  timePickerScrollContainer: {
+    maxHeight: 300,
+  },
+  timePickerContainer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'flex-start',
+    paddingVertical: Spacing.lg,
+    paddingHorizontal: Spacing.lg,
+  },
+  timePickerColumn: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  timePickerSeparator: {
+    paddingHorizontal: Spacing.md,
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    paddingTop: Spacing.xl + 20,
+  },
+  timePickerSeparatorText: {
+    fontFamily: Typography.fontFamily.bold,
+    fontSize: Typography.fontSize.xxl,
+    color: Colors.text,
+  },
+  timePickerLabel: {
+    fontFamily: Typography.fontFamily.medium,
+    fontSize: Typography.fontSize.sm,
+    color: Colors.textSecondary,
+    marginBottom: Spacing.md,
   },
 });

@@ -10,23 +10,32 @@ export interface CreateDoseLogDto {
 export class DoseService {
   async logDose(userId: string, medicineId: string): Promise<DoseLog> {
     try {
-      // Find the next pending dose for this medicine
-      const result = await db.query(
-        `UPDATE dose_logs
-         SET taken_at = CURRENT_TIMESTAMP, status = 'taken', updated_at = CURRENT_TIMESTAMP
+      // First, find the next pending dose ID using a subquery
+      const findResult = await db.query(
+        `SELECT id FROM dose_logs
          WHERE user_id = $1 
            AND medicine_id = $2 
            AND status = 'pending'
            AND scheduled_time <= CURRENT_TIMESTAMP + INTERVAL '1 hour'
          ORDER BY scheduled_time ASC
-         LIMIT 1
-         RETURNING *`,
+         LIMIT 1`,
         [userId, medicineId]
       );
 
-      if (result.rows.length === 0) {
+      if (findResult.rows.length === 0) {
         throw new Error('No pending dose found for this medicine');
       }
+
+      const doseId = findResult.rows[0].id;
+
+      // Then update that specific dose
+      const result = await db.query(
+        `UPDATE dose_logs
+         SET taken_at = CURRENT_TIMESTAMP, status = 'taken', updated_at = CURRENT_TIMESTAMP
+         WHERE id = $1
+         RETURNING *`,
+        [doseId]
+      );
 
       return result.rows[0];
     } catch (error) {

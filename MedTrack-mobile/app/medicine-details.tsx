@@ -14,26 +14,42 @@ import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import ApiService from '@/services/api';
 import NotificationService from '@/services/notifications';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
+import { fetchMedicines, removeMedicine } from '@/store/slices/medicineSlice';
+import Toast from 'react-native-toast-message';
 import * as Haptics from 'expo-haptics';
 
 export default function MedicineDetailsScreen() {
   const router = useRouter();
+  const dispatch = useAppDispatch();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [medicine, setMedicine] = useState<any>(null);
+  const { medicines } = useAppSelector((state) => state.medicines);
+  const medicine = medicines.find((m) => m.id === id);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    loadMedicine();
-  }, [id]);
+    if (!medicine) {
+      loadMedicine();
+    } else {
+      setLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, medicine]);
 
   const loadMedicine = async () => {
     try {
       const response = await ApiService.getMedicine(id);
       if (response.success) {
-        setMedicine(response.data);
+        // Refresh medicines list to get updated data
+        dispatch(fetchMedicines());
       }
-    } catch (error) {
-      Alert.alert('Error', 'Failed to load medicine details');
+    } catch {
+      Toast.show({
+        type: 'error',
+        text1: 'Error',
+        text2: 'Failed to load medicine details',
+        position: 'top',
+      });
       router.back();
     } finally {
       setLoading(false);
@@ -54,11 +70,18 @@ export default function MedicineDetailsScreen() {
               // Cancel all notifications for this medicine
               await NotificationService.cancelMedicineNotifications(id);
               await ApiService.deleteMedicine(id);
+              // Remove from Redux store
+              dispatch(removeMedicine(id));
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
               router.back();
-            } catch (error) {
+            } catch {
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-              Alert.alert('Error', 'Failed to delete medicine');
+              Toast.show({
+                type: 'error',
+                text1: 'Error',
+                text2: 'Failed to delete medicine',
+                position: 'top',
+              });
             }
           },
         },
@@ -72,12 +95,23 @@ export default function MedicineDetailsScreen() {
       const response = await ApiService.logDose(id);
       if (response.success) {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        Alert.alert('Success', 'Dose logged successfully');
-        loadMedicine();
+        Toast.show({
+          type: 'success',
+          text1: 'Success',
+          text2: 'Dose logged successfully',
+          position: 'top',
+        });
+        // Refresh medicines list
+        dispatch(fetchMedicines());
       }
     } catch (error) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert('Error', error instanceof Error ? error.message : 'Failed to log dose');
+      Toast.show({
+        type: 'error',
+        text1: 'Error',
+        text2: error instanceof Error ? error.message : 'Failed to log dose',
+        position: 'top',
+      });
     }
   };
 
@@ -93,7 +127,7 @@ export default function MedicineDetailsScreen() {
     return null;
   }
 
-  const formatFrequency = (frequency: string, customTimes?: string[]) => {
+  const formatFrequency = (frequency: string, customTimes?: string[] | null) => {
     switch (frequency) {
       case 'once_daily':
         return 'Once Daily';

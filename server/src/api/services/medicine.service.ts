@@ -44,8 +44,25 @@ export class MedicineService {
       );
 
       const medicine = result.rows[0];
+      // Safely parse custom_times if it exists
       if (medicine.custom_times) {
-        medicine.custom_times = JSON.parse(medicine.custom_times);
+        try {
+          // If it's already an array (from JSONB), use it directly
+          if (Array.isArray(medicine.custom_times)) {
+            // Already parsed, keep as is
+          } else if (typeof medicine.custom_times === 'string') {
+            // Parse JSON string
+            medicine.custom_times = JSON.parse(medicine.custom_times);
+          } else {
+            // Unexpected type, set to null
+            medicine.custom_times = null;
+          }
+        } catch (parseError) {
+          logger.error('Error parsing custom_times', { custom_times: medicine.custom_times, error: parseError });
+          medicine.custom_times = null;
+        }
+      } else {
+        medicine.custom_times = null;
       }
 
       // Generate scheduled dose logs for the medicine
@@ -65,10 +82,25 @@ export class MedicineService {
         [userId]
       );
 
-      return result.rows.map((row) => ({
-        ...row,
-        custom_times: row.custom_times ? JSON.parse(row.custom_times) : null,
-      }));
+      return result.rows.map((row) => {
+        let customTimes = null;
+        if (row.custom_times) {
+          try {
+            if (Array.isArray(row.custom_times)) {
+              customTimes = row.custom_times;
+            } else if (typeof row.custom_times === 'string') {
+              customTimes = JSON.parse(row.custom_times);
+            }
+          } catch (parseError) {
+            logger.error('Error parsing custom_times in getMedicinesByUserId', { custom_times: row.custom_times, error: parseError });
+            customTimes = null;
+          }
+        }
+        return {
+          ...row,
+          custom_times: customTimes,
+        };
+      });
     } catch (error) {
       logger.error('Error fetching medicines', error);
       throw error;
@@ -87,8 +119,22 @@ export class MedicineService {
       }
 
       const medicine = result.rows[0];
+      // Safely parse custom_times if it exists
       if (medicine.custom_times) {
-        medicine.custom_times = JSON.parse(medicine.custom_times);
+        try {
+          if (Array.isArray(medicine.custom_times)) {
+            // Already parsed, keep as is
+          } else if (typeof medicine.custom_times === 'string') {
+            medicine.custom_times = JSON.parse(medicine.custom_times);
+          } else {
+            medicine.custom_times = null;
+          }
+        } catch (parseError) {
+          logger.error('Error parsing custom_times in getMedicineById', { custom_times: medicine.custom_times, error: parseError });
+          medicine.custom_times = null;
+        }
+      } else {
+        medicine.custom_times = null;
       }
 
       return medicine;
@@ -159,8 +205,22 @@ export class MedicineService {
       );
 
       const medicine = result.rows[0];
+      // Safely parse custom_times if it exists
       if (medicine.custom_times) {
-        medicine.custom_times = JSON.parse(medicine.custom_times);
+        try {
+          if (Array.isArray(medicine.custom_times)) {
+            // Already parsed (JSONB returns as array), keep as is
+          } else if (typeof medicine.custom_times === 'string') {
+            medicine.custom_times = JSON.parse(medicine.custom_times);
+          } else {
+            medicine.custom_times = null;
+          }
+        } catch (parseError) {
+          logger.error('Error parsing custom_times in updateMedicine', { custom_times: medicine.custom_times, error: parseError });
+          medicine.custom_times = null;
+        }
+      } else {
+        medicine.custom_times = null;
       }
 
       // Regenerate dose logs if schedule changed
@@ -214,6 +274,8 @@ export class MedicineService {
       const endDate = new Date(medicine.end_date);
       const logs: Array<{ scheduled_time: Date }> = [];
 
+      const now = new Date();
+      
       for (let date = new Date(startDate); date <= endDate; date.setDate(date.getDate() + 1)) {
         for (const time of times) {
           const [hours, minutes] = time.split(':').map(Number);
@@ -221,7 +283,8 @@ export class MedicineService {
           scheduledTime.setHours(hours, minutes, 0, 0);
 
           // Only create logs for future times
-          if (scheduledTime >= new Date()) {
+          // If date is today, allow future times; if date is future, allow all times
+          if (scheduledTime > now) {
             logs.push({ scheduled_time: scheduledTime });
           }
         }

@@ -12,6 +12,7 @@ import { Colors, Typography, Spacing } from '@/constants/theme';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import ApiService from '@/services/api';
+import Toast from 'react-native-toast-message';
 import * as Haptics from 'expo-haptics';
 
 export default function DoseConfirmationScreen() {
@@ -45,25 +46,27 @@ export default function DoseConfirmationScreen() {
       const response = await ApiService.logDose(medicineId);
       if (response.success) {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        Alert.alert('Success', 'Dose logged successfully!', [
-          {
-            text: 'OK',
-            onPress: () => router.replace('/(tabs)'),
-          },
-        ]);
+        Toast.show({
+          type: 'success',
+          text1: 'Success',
+          text2: 'Dose logged successfully!',
+          position: 'top',
+        });
+        setTimeout(() => {
+          router.replace('/(tabs)');
+        }, 1500);
       }
     } catch (error) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert(
-        'Error',
-        error instanceof Error ? error.message : 'Failed to log dose',
-        [
-          {
-            text: 'OK',
-            onPress: () => router.replace('/(tabs)'),
-          },
-        ]
-      );
+      Toast.show({
+        type: 'error',
+        text1: 'Error',
+        text2: error instanceof Error ? error.message : 'Failed to log dose',
+        position: 'top',
+      });
+      setTimeout(() => {
+        router.replace('/(tabs)');
+      }, 2000);
     } finally {
       setLoading(false);
     }
@@ -111,6 +114,7 @@ export default function DoseConfirmationScreen() {
           </TouchableOpacity>
         </View>
       </View>
+      <Toast />
     </SafeAreaView>
   );
 }
