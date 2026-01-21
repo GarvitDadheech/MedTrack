@@ -13,7 +13,6 @@ Notifications.setNotificationHandler({
 class NotificationService {
   async requestPermissions(): Promise<boolean> {
     if (!Device.isDevice) {
-      console.warn('Must use physical device for Push Notifications');
       return false;
     }
 
@@ -26,7 +25,6 @@ class NotificationService {
     }
 
     if (finalStatus !== 'granted') {
-      console.warn('Failed to get push token for push notification!');
       return false;
     }
 

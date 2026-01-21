@@ -30,97 +30,119 @@ src/
 └── utils/              # Utility functions
 ```
 
-## Quick Start with Docker
+## Quick Start (Recommended for Development)
+
+This setup runs PostgreSQL in Docker and the Node.js server locally for better control and real-time log visibility.
 
 ### Prerequisites
 
 - Docker and Docker Compose installed
-
-### Single Command Setup
-
-1. **Set up environment variables:**
-   ```bash
-   cp .env.example .env
-   ```
-   
-   Edit `.env` and fill in:
-   - `JWT_SECRET`: A random string (minimum 32 characters)
-   - `GOOGLE_CLIENT_ID`: Your Google OAuth Client ID
-
-2. **Start everything (Database + Server):**
-   ```bash
-   docker-compose up
-   ```
-
-   This single command will:
-   - Start PostgreSQL container
-   - Automatically initialize database schema from `schema.sql`
-   - Build and start the server container
-   - Server will be available at `http://localhost:3000`
-
-3. **Run in detached mode (background):**
-   ```bash
-   docker-compose up -d
-   ```
-
-4. **Stop everything:**
-   ```bash
-   docker-compose down
-   ```
-
-5. **View logs:**
-   ```bash
-   docker-compose logs -f
-   ```
-
-6. **Rebuild after code changes:**
-   ```bash
-   docker-compose up --build
-   ```
-
-## Local Development (Without Docker)
-
-### Prerequisites
-
 - Node.js (v18 or higher)
-- PostgreSQL (running locally or in Docker)
 
-### Setup
+### Step-by-Step Setup
 
-1. **Install dependencies:**
-   ```bash
-   npm install
-   ```
+#### 1. Start PostgreSQL in Docker
 
-2. **Set up environment variables:**
-   ```bash
-   cp .env.example .env
-   ```
-   
-   Edit `.env` and configure:
-   - `JWT_SECRET`: A random string (minimum 32 characters)
-   - `GOOGLE_CLIENT_ID`: Your Google OAuth Client ID
-   - Database connection settings
+```bash
+docker-compose up -d
+```
 
-3. **Initialize database:**
-   ```bash
-   # If using local PostgreSQL, run:
-   psql -U postgres -d medtrack -f schema.sql
-   
-   # Or if using Docker for DB only:
-   docker-compose up -d postgres
-   psql -h localhost -U postgres -d medtrack -f schema.sql
-   ```
+This will:
+- Start PostgreSQL container on port 5432
+- Automatically initialize database schema from `schema.sql`
+- Run in the background
 
-4. **Run the server:**
-   ```bash
-   # Development mode (with hot reload)
-   npm run dev
+To check if database is running:
+```bash
+docker ps
+```
 
-   # Production mode
-   npm run build
-   npm start
-   ```
+To view database logs:
+```bash
+docker logs medtrack-postgres
+```
+
+#### 2. Install Dependencies
+
+```bash
+npm install
+```
+
+#### 3. Set up Environment Variables
+
+Create a `.env` file:
+```bash
+cp .env.example .env
+```
+
+Edit `.env` and configure (important: use `localhost` for DB_HOST):
+```env
+NODE_ENV=development
+PORT=3000
+
+# Database (PostgreSQL running in Docker)
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=medtrack
+DB_USER=postgres
+DB_PASSWORD=postgres
+
+# JWT Configuration
+JWT_SECRET=your-super-secret-jwt-key-change-this-in-production
+JWT_EXPIRES_IN=7d
+
+# Google OAuth Client ID
+GOOGLE_CLIENT_ID=your-google-client-id
+
+# CORS
+CORS_ORIGIN=*
+```
+
+#### 4. Run the Development Server
+
+```bash
+npm run dev
+```
+
+The server will start on `http://localhost:3000` with:
+- Hot-reload enabled (auto-restart on file changes)
+- Real-time logs in your terminal
+- Full debugging visibility
+
+### Available Commands
+
+- `npm run dev` - Start development server with hot-reload
+- `npm run build` - Build TypeScript to JavaScript
+- `npm start` - Run production build
+- `npm run lint` - Run ESLint
+
+### Database Management
+
+#### Stop the database:
+```bash
+docker-compose down
+```
+
+#### Stop and remove all data:
+```bash
+docker-compose down -v
+```
+
+#### Connect to PostgreSQL:
+```bash
+docker exec -it medtrack-postgres psql -U postgres -d medtrack
+```
+
+#### View tables:
+```sql
+\dt
+```
+
+#### Reset database:
+```bash
+docker-compose down -v
+docker-compose up -d
+```
 
 ## Environment Variables
 
@@ -575,7 +597,3 @@ npm start
 - **Routes**: Define API endpoints with validation
 - **Middleware**: Authentication and error handling
 - **Models**: TypeScript interfaces for database models
-
-## License
-
-ISC

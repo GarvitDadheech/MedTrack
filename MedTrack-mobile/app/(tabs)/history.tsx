@@ -32,7 +32,7 @@ export default function HistoryScreen() {
         setDoses(response.data);
       }
     } catch (error) {
-      console.error('Error loading history:', error);
+      // Error loading history
     } finally {
       setLoading(false);
       setRefreshing(false);

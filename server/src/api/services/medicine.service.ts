@@ -205,10 +205,10 @@ export class MedicineService {
     try {
       const times: string[] =
         medicine.frequency === 'custom' && medicine.custom_times
-          ? medicine.custom_times
+          ? [...medicine.custom_times]
           : medicine.frequency === 'once_daily'
-          ? DEFAULT_NOTIFICATION_TIMES.ONCE_DAILY
-          : DEFAULT_NOTIFICATION_TIMES.TWICE_DAILY;
+          ? [...DEFAULT_NOTIFICATION_TIMES.ONCE_DAILY]
+          : [...DEFAULT_NOTIFICATION_TIMES.TWICE_DAILY];
 
       const startDate = new Date(medicine.start_date);
       const endDate = new Date(medicine.end_date);

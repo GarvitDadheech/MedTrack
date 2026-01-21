@@ -33,7 +33,7 @@ export default function DoseConfirmationScreen() {
         setMedicine(response.data);
       }
     } catch (error) {
-      console.error('Error loading medicine:', error);
+      // Error loading medicine
     }
   };
 

@@ -4,6 +4,7 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { useFonts } from 'expo-font';
+import { AppState } from 'react-native';
 import {
   Poppins_400Regular,
   Poppins_500Medium,
@@ -54,13 +55,33 @@ export default function RootLayout() {
 
     const inAuthGroup = segments[0] === '(auth)';
     const inTabsGroup = segments[0] === '(tabs)';
+    const allowedRoutes = ['add-medicine', 'medicine-details', 'dose-confirmation', 'modal'];
+    const isAllowedRoute = segments[0] && allowedRoutes.includes(segments[0]);
 
     if (!isAuthenticated && !inAuthGroup) {
       router.replace('/(auth)/login');
-    } else if (isAuthenticated && !inTabsGroup) {
+    } else if (isAuthenticated && !inTabsGroup && !isAllowedRoute && !inAuthGroup) {
       router.replace('/(tabs)');
     }
   }, [isAuthenticated, segments]);
+
+  // Re-check auth when app comes to foreground
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextAppState) => {
+      if (nextAppState === 'active') {
+        checkAuth();
+      }
+    });
+
+    return () => {
+      subscription.remove();
+    };
+  }, []);
+
+  // Re-check auth when segments change (navigation events)
+  useEffect(() => {
+    checkAuth();
+  }, [segments]);
 
   const checkAuth = async () => {
     try {

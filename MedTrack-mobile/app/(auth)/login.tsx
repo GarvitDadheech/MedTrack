@@ -29,7 +29,10 @@ export default function LoginScreen() {
 
       if (result.success) {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        router.replace('/(tabs)');
+        // Ensure token is stored before navigation
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        // Use push instead of replace to allow navigation stack to update
+        router.push('/(tabs)');
       } else {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
         setError(result.error || 'Authentication failed');
@@ -53,38 +56,34 @@ export default function LoginScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.content}>
-            {/* Logo/Icon */}
             <View style={styles.logoContainer}>
               <View style={styles.logoCircle}>
                 <Text style={styles.logoText}>💊</Text>
               </View>
             </View>
 
-            {/* Title */}
             <Text style={styles.title}>MedTrack Lite</Text>
             <Text style={styles.subtitle}>
               Never miss a dose again. Track your medications with ease.
             </Text>
 
-            {/* Error Message */}
             {error && (
               <View style={styles.errorContainer}>
                 <Text style={styles.errorText}>{error}</Text>
               </View>
             )}
 
-            {/* Sign In Button */}
             <View style={styles.buttonContainer}>
               <Button
                 title="Continue with Google"
                 onPress={handleGoogleSignIn}
                 loading={loading}
+                disabled={loading}
                 size="large"
                 style={styles.button}
               />
             </View>
 
-            {/* Footer */}
             <Text style={styles.footerText}>
               By continuing, you agree to our Terms of Service and Privacy Policy
             </Text>

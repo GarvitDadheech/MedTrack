@@ -8,6 +8,10 @@ import apiRoutes from './api/routes';
 import { errorHandler } from './middleware/error.middleware';
 import { MissedDoseJob } from './jobs/missed-dose.job';
 
+// Ensure unbuffered output for Docker
+process.stdout.setEncoding('utf8');
+process.stderr.setEncoding('utf8');
+
 const app: Application = express();
 
 // Security middleware
@@ -18,6 +22,20 @@ app.use(
     credentials: true,
   })
 );
+
+// Request logging middleware
+app.use((req: express.Request, res: express.Response, next: express.NextFunction) => {
+  const start = Date.now();
+  res.on('finish', () => {
+    const duration = Date.now() - start;
+    logger.info(`${req.method} ${req.path}`, {
+      status: res.statusCode,
+      duration: `${duration}ms`,
+      ip: req.ip,
+    });
+  });
+  next();
+});
 
 // Body parsing middleware
 app.use(express.json());

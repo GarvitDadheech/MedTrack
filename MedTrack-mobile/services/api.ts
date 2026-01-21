@@ -14,7 +14,6 @@ class ApiService {
     try {
       return await AsyncStorage.getItem(TOKEN_KEY);
     } catch (error) {
-      console.error('Error getting token:', error);
       return null;
     }
   }
@@ -23,7 +22,7 @@ class ApiService {
     try {
       await AsyncStorage.setItem(TOKEN_KEY, token);
     } catch (error) {
-      console.error('Error setting token:', error);
+      // Silent fail
     }
   }
 
@@ -31,7 +30,7 @@ class ApiService {
     try {
       await AsyncStorage.removeItem(TOKEN_KEY);
     } catch (error) {
-      console.error('Error removing token:', error);
+      // Silent fail
     }
   }
 

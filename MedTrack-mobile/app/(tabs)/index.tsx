@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '@/constants/theme';
+import { Colors, Typography, Spacing, Shadows } from '@/constants/theme';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import ApiService from '@/services/api';
@@ -41,7 +41,6 @@ export default function MedicinesScreen() {
         setMedicines(response.data);
       }
     } catch (error) {
-      console.error('Error loading medicines:', error);
       Alert.alert('Error', 'Failed to load medicines');
     } finally {
       setLoading(false);
@@ -60,7 +59,7 @@ export default function MedicinesScreen() {
 
   const handleAddMedicine = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    router.push('/add-medicine');
+    router.push('../add-medicine');
   };
 
   const handleMedicinePress = (medicine: Medicine) => {

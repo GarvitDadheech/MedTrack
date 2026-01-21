@@ -34,7 +34,7 @@ export default function MissedScreen() {
         setMissedDoses(response.data);
       }
     } catch (error) {
-      console.error('Error loading missed doses:', error);
+      // Error loading missed doses
     } finally {
       setLoading(false);
       setRefreshing(false);

@@ -1,24 +1,21 @@
-import * as AuthSession from 'expo-auth-session';
-import * as WebBrowser from 'expo-web-browser';
+import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 import ApiService from './api';
 
-// Complete the auth session for web
-WebBrowser.maybeCompleteAuthSession();
-
-// Google OAuth Configuration
-const discovery = {
-  authorizationEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
-  tokenEndpoint: 'https://www.googleapis.com/oauth2/v4/token',
-  revocationEndpoint: 'https://oauth2.googleapis.com/revoke',
-};
-
 class AuthService {
-  private clientId: string;
+  private webClientId: string;
+  private androidClientId: string;
 
   constructor() {
-    // You'll need to set this from your environment or config
-    // For now, using a placeholder - should be set from .env or config
-    this.clientId = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID || '';
+    this.webClientId = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID || '';
+    this.androidClientId = process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID || '';
+    
+    // Configure Google Sign-In
+    // For Android, we need webClientId for server-side token verification
+    GoogleSignin.configure({
+      webClientId: this.webClientId, // Required for getting ID token
+      offlineAccess: false,
+      forceCodeForRefreshToken: false,
+    });
   }
 
   async signInWithGoogle(): Promise<{
@@ -28,51 +25,80 @@ class AuthService {
     error?: string;
   }> {
     try {
-      const request = new AuthSession.AuthRequest({
-        clientId: this.clientId,
-        scopes: ['openid', 'profile', 'email'],
-        responseType: AuthSession.ResponseType.IdToken,
-        redirectUri: AuthSession.makeRedirectUri({
-          scheme: 'medtrackmobile',
-          path: 'auth',
-        }),
-      });
+      // Check if Google Play Services are available
+      await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
 
-      const result = await request.promptAsync(discovery);
+      // Sign in
+      await GoogleSignin.signIn();
 
-      if (result.type === 'success' && result.params.id_token) {
-        const idToken = result.params.id_token;
-        const response = await ApiService.googleLogin(idToken);
+      // Get tokens
+      const tokens = await GoogleSignin.getTokens();
 
-        if (response.success) {
-          return {
-            success: true,
-            user: response.data.user,
-            token: response.data.token,
-          };
-        } else {
-          return {
-            success: false,
-            error: 'Authentication failed',
-          };
-        }
+      if (!tokens.idToken) {
+        return {
+          success: false,
+          error: 'No ID token received from Google',
+        };
+      }
+
+      // Send ID token to backend
+      const apiResponse = await ApiService.googleLogin(tokens.idToken);
+
+      if (apiResponse.success) {
+        return {
+          success: true,
+          user: apiResponse.data.user,
+          token: apiResponse.data.token,
+        };
       } else {
         return {
           success: false,
-          error: 'Authentication cancelled',
+          error: 'Backend authentication failed',
         };
       }
-    } catch (error) {
-      console.error('Google sign in error:', error);
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
-      };
+    } catch (error: any) {
+      if (error.code === statusCodes.SIGN_IN_CANCELLED) {
+        return {
+          success: false,
+          error: 'Sign in was cancelled',
+        };
+      } else if (error.code === statusCodes.IN_PROGRESS) {
+        return {
+          success: false,
+          error: 'Sign in already in progress',
+        };
+      } else if (error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
+        return {
+          success: false,
+          error: 'Google Play Services not available',
+        };
+      } else {
+        return {
+          success: false,
+          error: error.message || 'Sign in failed',
+        };
+      }
     }
   }
 
   async signOut(): Promise<void> {
-    await ApiService.removeToken();
+    try {
+      await GoogleSignin.revokeAccess();
+      await GoogleSignin.signOut();
+      await ApiService.removeToken();
+    } catch {
+      // Still remove token from storage even if Google sign out fails
+      await ApiService.removeToken();
+    }
+  }
+
+  async getCurrentUser() {
+    try {
+      const currentUser = await GoogleSignin.getCurrentUser();
+      return currentUser;
+    } catch {
+      return null;
+    }
   }
 }
 

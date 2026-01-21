@@ -15,8 +15,8 @@ export function useNotifications() {
     // Handle notifications received while app is foregrounded
     notificationListener.current =
       Notifications.addNotificationReceivedListener(
-        (notification: Notifications.Notification) => {
-          console.log('Notification received:', notification);
+        () => {
+          // Notification received
         }
       );
 

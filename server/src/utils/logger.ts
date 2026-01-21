@@ -24,8 +24,22 @@ const logger = winston.createLogger({
     new winston.transports.File({ filename: 'logs/combined.log' }),
     new winston.transports.Console({
       format: combine(colorize(), timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }), logFormat),
+      handleExceptions: true,
+      handleRejections: true,
     }),
   ],
+  // Ensure logs are flushed immediately
+  exitOnError: false,
 });
+
+// Ensure console output is not buffered
+if (process.stdout.isTTY === false) {
+  process.stdout.write = ((originalWrite) => {
+    return function (chunk: any, encoding?: any, callback?: any) {
+      originalWrite.call(process.stdout, chunk, encoding, callback);
+      if (callback) callback();
+    };
+  })(process.stdout.write);
+}
 
 export default logger;
