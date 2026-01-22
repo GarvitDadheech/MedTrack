@@ -46,7 +46,15 @@ export default function RootLayout() {
   });
 
   useEffect(() => {
+    const unsubscribe = ApiService.addAuthListener((authStatus) => {
+      setIsAuthenticated(authStatus);
+    });
+
     checkAuth();
+
+    return () => {
+      unsubscribe();
+    };
   }, []);
 
   useEffect(() => {

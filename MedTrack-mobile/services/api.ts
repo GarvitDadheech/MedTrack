@@ -5,9 +5,21 @@ const TOKEN_KEY = '@medtrack:token';
 
 class ApiService {
   private baseURL: string;
+  private authListeners: ((isAuthenticated: boolean) => void)[] = [];
 
   constructor() {
     this.baseURL = API_BASE_URL;
+  }
+
+  addAuthListener(listener: (isAuthenticated: boolean) => void) {
+    this.authListeners.push(listener);
+    return () => {
+      this.authListeners = this.authListeners.filter((l) => l !== listener);
+    };
+  }
+
+  private notifyAuthListeners(isAuthenticated: boolean) {
+    this.authListeners.forEach((listener) => listener(isAuthenticated));
   }
 
   private async getToken(): Promise<string | null> {
@@ -21,6 +33,7 @@ class ApiService {
   private async setToken(token: string): Promise<void> {
     try {
       await AsyncStorage.setItem(TOKEN_KEY, token);
+      this.notifyAuthListeners(true);
     } catch (error) {
       // Silent fail
     }
@@ -29,6 +42,7 @@ class ApiService {
   async removeToken(): Promise<void> {
     try {
       await AsyncStorage.removeItem(TOKEN_KEY);
+      this.notifyAuthListeners(false);
     } catch (error) {
       // Silent fail
     }

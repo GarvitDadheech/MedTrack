@@ -32,14 +32,4 @@ const logger = winston.createLogger({
   exitOnError: false,
 });
 
-// Ensure console output is not buffered
-if (process.stdout.isTTY === false) {
-  process.stdout.write = ((originalWrite) => {
-    return function (chunk: any, encoding?: any, callback?: any) {
-      originalWrite.call(process.stdout, chunk, encoding, callback);
-      if (callback) callback();
-    };
-  })(process.stdout.write);
-}
-
 export default logger;
